@@ -881,10 +881,27 @@ func strategyCallWebhook(email *EmailRow, strategy *StrategyRow) error {
 		return fmt.Errorf("invalid webhook url %q", raw)
 	}
 	q := target.Query()
+	when := time.UnixMilli(email.Time).Format(time.RFC3339)
+	// Receivers that render a single field of their own (WeCom's content, ntfy's
+	// title…) can only carry the mail if the URL itself can name those fields.
+	// Substitution happens on the decoded query values, so a subject full of
+	// & or # is re-encoded correctly instead of corrupting the URL.
+	for k, vs := range q {
+		for i, v := range vs {
+			vs[i] = strings.NewReplacer(
+				"{from}", email.From,
+				"{to}", email.To,
+				"{subject}", email.Subject,
+				"{time}", when,
+				"{id}", email.ID,
+			).Replace(v)
+		}
+		q[k] = vs
+	}
 	q.Set("from", email.From)
 	q.Set("to", email.To)
 	q.Set("subject", email.Subject)
-	q.Set("time", time.UnixMilli(email.Time).Format(time.RFC3339))
+	q.Set("time", when)
 	q.Set("id", email.ID)
 	target.RawQuery = q.Encode()
 

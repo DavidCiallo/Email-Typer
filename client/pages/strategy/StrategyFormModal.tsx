@@ -227,6 +227,8 @@ const StrategyFormModal = ({ isOpen, onOpenChange, onSubmit, strategy, lockToPat
                             />
                             <p className="text-muted-foreground text-xs">
                                 匹配成功后会向该地址发起 GET 请求，附带 from、to、subject、time、id 参数；失败重试 2 次。
+                                地址里还能用 {"{subject}"} {"{from}"} {"{to}"} {"{time}"} {"{id}"} 占位符，
+                                接企业微信时写成 <code>.../send?content={"{"}subject{"}"} 来自 {"{"}from{"}"}</code> 就能把邮件内容带进通知。
                             </p>
                         </div>
                     )}
