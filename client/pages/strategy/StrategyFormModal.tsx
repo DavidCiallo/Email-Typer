@@ -10,7 +10,10 @@ import {
 } from "../../components/ui/dialog";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
+import { Textarea } from "../../components/ui/textarea";
 import { Label } from "../../components/ui/label";
+import { HelpCircle } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../components/ui/tooltip";
 import {
     Select,
     SelectContent,
@@ -216,20 +219,30 @@ const StrategyFormModal = ({ isOpen, onOpenChange, onSubmit, strategy, lockToPat
                         </div>
                     ) : (
                         <div className="flex flex-col gap-2">
-                            <Label htmlFor="strategy-webhook">回调地址</Label>
-                            <Input
+                            <div className="flex items-center gap-1.5">
+                                <Label htmlFor="strategy-webhook">回调地址</Label>
+                                <Tooltip>
+                                    <TooltipTrigger type="button" className="text-muted-foreground hover:text-foreground">
+                                        <HelpCircle className="size-3.5" />
+                                    </TooltipTrigger>
+                                    <TooltipContent side="right" className="max-w-80 leading-relaxed">
+                                        匹配成功后会向该地址发起 GET 请求，附带 from、to、subject、time、id 参数；失败重试 2 次。
+                                        <br />
+                                        地址里可以用 {"{subject}"} {"{from}"} {"{to}"} {"{time}"} {"{id}"} 占位符，例如企业微信：
+                                        <br />
+                                        <code>.../send?content={"{"}subject{"}"} 来自 {"{"}from{"}"}</code>
+                                    </TooltipContent>
+                                </Tooltip>
+                            </div>
+                            <Textarea
                                 id="strategy-webhook"
                                 name="webhookUrl"
                                 required
-                                type="url"
-                                placeholder="https://example.com/hook"
+                                rows={3}
+                                className="font-mono text-xs break-all"
+                                placeholder="https://example.com/hook?content={subject}"
                                 defaultValue={fields.webhook_url}
                             />
-                            <p className="text-muted-foreground text-xs">
-                                匹配成功后会向该地址发起 GET 请求，附带 from、to、subject、time、id 参数；失败重试 2 次。
-                                地址里还能用 {"{subject}"} {"{from}"} {"{to}"} {"{time}"} {"{id}"} 占位符，
-                                接企业微信时写成 <code>.../send?content={"{"}subject{"}"} 来自 {"{"}from{"}"}</code> 就能把邮件内容带进通知。
-                            </p>
                         </div>
                     )}
                     <div className="flex flex-col gap-2">
