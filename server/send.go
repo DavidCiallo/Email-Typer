@@ -288,6 +288,14 @@ func sendableDomains() []string {
 			out = append(out, d)
 		}
 	}
+	// A single default key sends from any address, so a deployment that only set
+	// resend_api_key has no domain map at all; the forwarding domain is then the
+	// only domain it has ever been told about.
+	if len(out) == 0 {
+		if d := strings.ToLower(strings.TrimSpace(settingGet("forward_from_domain"))); d != "" {
+			out = append(out, d)
+		}
+	}
 	return out
 }
 
@@ -389,7 +397,8 @@ func resolveForwardFrom(originalFrom string) (string, error) {
 	target := strings.ToLower(strings.TrimSpace(settingGet("forward_from_domain")))
 	if target == "" {
 		if len(sendable) == 0 {
-			return "", fmt.Errorf("未配置可发信域名：请在「系统设置 → 邮件发送 → Resend API Keys」中添加")
+			return "", fmt.Errorf("转发没有可用的发信域名：请在「系统设置 → 邮件发送 → 转发发信域名」填一个已在 Resend 验证的域名，" +
+				"或在同一页的「Resend API Keys」里按「域名:key」格式配置")
 		}
 		target = sendable[0]
 	}
