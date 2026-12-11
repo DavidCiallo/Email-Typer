@@ -745,13 +745,39 @@ func runStrategyOnce(email *EmailRow, s *StrategyRow, body [2]string, from strin
 	return forwardOnce(email, s, body, from, plan)
 }
 
+// splitForwardRecipients 将 forward_to 按空格、逗号、分号拆分为多个独立收件人并去重。
+func splitForwardRecipients(raw string) []string {
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == ',' || r == ';' || r == '，' || r == '；'
+	})
+	seen := make(map[string]struct{}, len(parts))
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		addr := strings.TrimSpace(p)
+		if addr == "" {
+			continue
+		}
+		key := strings.ToLower(addr)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, addr)
+	}
+	return out
+}
+
 // forwardOnce 发送一次转发。发件人由调用方统一算好传进来，同一封邮件的多次
-// 转发共用同一个 From。
+// 转发共用同一个 From。若 ForwardTo 包含多个以空格/逗号/分号分隔的地址，按独立任务逐个发送。
 func forwardOnce(email *EmailRow, s *StrategyRow, body [2]string, from string, plan *attachmentPlan) (string, string) {
 	html := body[0]
 	text := body[1]
 	if html == "" && text == "" {
 		return "failed", fmt.Sprintf("原邮件没有正文，无法转发（%s）", email.ID)
+	}
+	recipients := splitForwardRecipients(s.ForwardTo)
+	if len(recipients) == 0 {
+		return "failed", "策略未填写有效转发地址"
 	}
 	noticeHTML, noticeText := "", ""
 	if plan != nil {
@@ -769,17 +795,28 @@ func forwardOnce(email *EmailRow, s *StrategyRow, body [2]string, from string, p
 	if plan != nil {
 		atts = plan.included
 	}
-	ok := sendEmail(sendEmailParams{
-		From: from, To: s.ForwardTo, Subject: "Fwd: " + email.Subject,
-		HTML: bodyHTML, Text: bodyText,
-		ReplyTo:        bareAddress(email.From),
-		Headers:        map[string]string{"X-CFRS-Forwarded": "1"},
-		Attachments:    atts,
-	})
-	if !ok {
+	var succeeded, failed []string
+	for _, rcpt := range recipients {
+		ok := sendEmail(sendEmailParams{
+			From: from, To: rcpt, Subject: "Fwd: " + email.Subject,
+			HTML: bodyHTML, Text: bodyText,
+			ReplyTo:     bareAddress(email.From),
+			Headers:     map[string]string{"X-CFRS-Forwarded": "1"},
+			Attachments: atts,
+		})
+		if ok {
+			succeeded = append(succeeded, rcpt)
+			log.Printf("[Strategy] Forwarded %q from %s to %s (strategy %s, %d attachments)", email.Subject, from, rcpt, s.ID, len(atts))
+		} else {
+			failed = append(failed, rcpt)
+		}
+	}
+	if len(succeeded) == 0 {
 		return "failed", "Resend 拒绝了这次发送：请检查发信域名是否已验证、API Key 是否覆盖该域名，详见服务日志"
 	}
-	log.Printf("[Strategy] Forwarded %q from %s to %s (strategy %s, %d attachments)", email.Subject, from, s.ForwardTo, s.ID, len(atts))
+	if len(failed) > 0 {
+		return "partial", fmt.Sprintf("部分收件人转发失败（成功：%s；失败：%s）", strings.Join(succeeded, ", "), strings.Join(failed, ", "))
+	}
 	if plan != nil && len(plan.omitted) > 0 {
 		names := make([]string, 0, len(plan.omitted))
 		for _, o := range plan.omitted {
